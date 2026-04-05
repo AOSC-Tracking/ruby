@@ -1903,6 +1903,10 @@ static struct {
     rb_nativethread_id_t id;
     size_t stack_maxsize;
     VALUE *stack_start;
+#ifdef __ia64
+    VALUE *register_stack_maxsize;
+    VALUE *register_stack_start;
+#endif
 } native_main_thread;
 
 #ifdef STACK_END_ADDRESS
@@ -1927,13 +1931,23 @@ space_size(size_t stack_size)
 }
 
 static void
+#ifdef __ia64
+native_thread_init_main_thread_stack(void *addr, VALUE *bsp)
+#else
 native_thread_init_main_thread_stack(void *addr)
+#endif
 {
     native_main_thread.id = pthread_self();
 #ifdef RUBY_ASAN_ENABLED
     addr = asan_get_real_stack_addr((void *)addr);
 #endif
 
+#ifdef __ia64
+    if (!native_main_thread.register_stack_start ||
+        (VALUE*)bsp < native_main_thread.register_stack_start) {
+        native_main_thread.register_stack_start = (VALUE*)bsp;
+    }
+#endif
 #if MAINSTACKADDR_AVAILABLE
     if (native_main_thread.stack_maxsize) return;
     {
@@ -2014,7 +2028,11 @@ native_thread_init_main_thread_stack(void *addr)
     {int err = (expr); if (err) {rb_bug_errno(#expr, err);}}
 
 static int
+#ifdef __ia64
+native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame, VALUE *bsp)
+#else
 native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
+#endif
 {
     rb_nativethread_id_t curr = pthread_self();
 #ifdef RUBY_ASAN_ENABLED
@@ -2025,7 +2043,11 @@ native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
     if (!native_main_thread.id) {
         /* This thread is the first thread, must be the main thread -
          * configure the native_main_thread object */
+#ifdef __ia64
+        native_thread_init_main_thread_stack(local_in_parent_frame, bsp);
+#else
         native_thread_init_main_thread_stack(local_in_parent_frame);
+#endif
     }
 
     if (pthread_equal(curr, native_main_thread.id)) {
@@ -2048,6 +2070,11 @@ native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
         rb_raise(rb_eNotImpError, "ruby engine can initialize only in the main thread");
 #endif
     }
+#ifdef __ia64
+    th->ec->machine.register_stack_start = native_main_thread.register_stack_start;
+    th->ec->machine.stack_maxsize /= 2;
+    th->ec->machine.register_stack_maxsize = th->ec->machine.stack_maxsize;
+#endif
 
     return 0;
 }
@@ -2070,7 +2097,10 @@ native_thread_create0(struct rb_native_thread *nt)
     const size_t space = space_size(stack_size);
 
     nt->machine_stack_maxsize = stack_size - space;
-
+#ifdef __ia64
+    nt->machine_stack_maxsize /= 2;
+    nt->register_stack_maxsize = nt->machine_stack_maxsize;
+#endif
 #ifdef USE_SIGALTSTACK
     nt->altstack = rb_allocate_sigaltstack();
 #endif
@@ -2161,7 +2191,11 @@ native_thread_create_dedicated(rb_thread_t *th)
 }
 
 static void
+#ifdef __ia64
+call_thread_start_func_2(rb_thread_t *th, VALUE *reg_stack_start)
+#else
 call_thread_start_func_2(rb_thread_t *th)
+#endif
 {
     /* Capture the address of a local in this stack frame to mark the beginning of the
        machine stack for this thread. This is required even if we can tell the real
@@ -2171,8 +2205,12 @@ call_thread_start_func_2(rb_thread_t *th)
        bug #13887) */
     VALUE stack_start = 0;
     VALUE *stack_start_addr = asan_get_real_stack_addr(&stack_start);
-
+#ifdef __ia64
+    native_thread_init_stack(th, stack_start_addr, reg_stack_start);
+#else
     native_thread_init_stack(th, stack_start_addr);
+#endif
+    th->ec->machine.register_stack_start = reg_stack_start;
     thread_start_func_2(th, th->ec->machine.stack_start);
 }
 
@@ -2218,7 +2256,11 @@ nt_start(void *ptr)
             thread_sched_unlock(sched, th);
 
             // start threads
+#ifdef __ia64
+            call_thread_start_func_2(th, rb_ia64_bsp());
+#else
             call_thread_start_func_2(th);
+#endif
             break; // TODO: allow to change to the SNT
         }
         else {

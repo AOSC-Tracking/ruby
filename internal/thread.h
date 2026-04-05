@@ -15,9 +15,16 @@
 struct rb_thread_struct;        /* in vm_core.h */
 struct rb_io;
 
+#ifdef __ia64
+#define RB_GC_SAVE_MACHINE_REGISTER_STACK(th)          \
+    do{(th)->ec->machine.register_stack_end = rb_ia64_bsp();}while(0)
+#else
+#define RB_GC_SAVE_MACHINE_REGISTER_STACK(th)
+#endif
 #define RB_VM_SAVE_MACHINE_CONTEXT(th)				\
     do {							\
         FLUSH_REGISTER_WINDOWS;					\
+        RB_GC_SAVE_MACHINE_REGISTER_STACK(th);                  \
         setjmp((th)->ec->machine.regs);				\
         SET_MACHINE_STACK_END(&(th)->ec->machine.stack_end);	\
     } while (0)

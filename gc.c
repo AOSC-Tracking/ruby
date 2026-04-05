@@ -2511,7 +2511,11 @@ count_objects(int argc, VALUE *argv, VALUE os)
     return hash;
 }
 
+#ifdef __ia64
+#define SET_STACK_END (SET_MACHINE_STACK_END(&ec->machine.stack_end), ec->machine.register_stack_end = rb_ia64_bsp())
+#else
 #define SET_STACK_END SET_MACHINE_STACK_END(&ec->machine.stack_end)
+#endif
 
 #define STACK_START (ec->machine.stack_start)
 #define STACK_END (ec->machine.stack_end)
@@ -2559,12 +2563,20 @@ ruby_stack_length(VALUE **p)
 static int
 stack_check(rb_execution_context_t *ec, int water_mark)
 {
+    int ret;
     SET_STACK_END;
 
     size_t length = STACK_LENGTH;
     size_t maximum_length = STACK_LEVEL_MAX - water_mark;
 
-    return length > maximum_length;
+    ret = length > maximum_length;
+#ifdef __ia64
+    if (!ret) {
+        ret = (VALUE*)rb_ia64_bsp() - ec->machine.register_stack_start >
+            ec->machine.register_stack_maxsize/sizeof(VALUE) - water_mark;
+    }
+#endif
+    return ret;
 }
 #else
 #define stack_check(ec, water_mark) FALSE
@@ -2976,6 +2988,10 @@ rb_gc_mark_machine_context(const rb_execution_context_t *ec)
 #endif
 
     each_location_ptr(stack_start, stack_end, gc_mark_machine_stack_location_maybe, data);
+#ifdef __ia64
+    each_location_ptr(ec->machine.register_stack_start,
+        ec->machine.register_stack_end, gc_mark_machine_stack_location_maybe, data);
+#endif
     int num_regs = sizeof(ec->machine.regs)/(sizeof(VALUE));
     each_location((VALUE*)&ec->machine.regs, num_regs, gc_mark_machine_stack_location_maybe, data);
 }

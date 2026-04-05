@@ -109,6 +109,10 @@ RBIMPL_SYMBOL_EXPORT_BEGIN()
 void rb_sparc_flush_register_windows(void);
 RBIMPL_SYMBOL_EXPORT_END()
 # define FLUSH_REGISTER_WINDOWS rb_sparc_flush_register_windows()
+#elif defined(__ia64)
+void *rb_ia64_bsp(void);
+void rb_ia64_flushrs(void);
+# define FLUSH_REGISTER_WINDOWS rb_ia64_flushrs()
 #else
 # define FLUSH_REGISTER_WINDOWS ((void)0)
 #endif

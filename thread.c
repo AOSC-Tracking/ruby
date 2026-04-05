@@ -519,6 +519,10 @@ thread_cleanup_func_before_exec(void *th_ptr)
     // The thread stack doesn't exist in the forked process:
     th->ec->machine.stack_start = th->ec->machine.stack_end = NULL;
 
+#ifdef __ia64
+    th->ec->machine.register_stack_start = th->ec->machine.register_stack_end = NULL;
+#endif
+
     threadptr_interrupt_exec_cleanup(th);
     rb_threadptr_root_fiber_terminate(th);
 }
@@ -555,7 +559,11 @@ static VALUE rb_thread_to_s(VALUE thread);
 void
 ruby_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
 {
+#ifdef __ia64
+    native_thread_init_stack(th, local_in_parent_frame, rb_ia64_bsp());
+#else
     native_thread_init_stack(th, local_in_parent_frame);
+#endif
 }
 
 const VALUE *

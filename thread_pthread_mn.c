@@ -473,7 +473,11 @@ co_start(struct coroutine_context *from, struct coroutine_context *self)
     thread_sched_unlock(sched, th);
     {
         RB_INTERNAL_THREAD_HOOK(RUBY_INTERNAL_THREAD_EVENT_RESUMED, th);
+#ifdef __ia64
+       	call_thread_start_func_2(th, rb_ia64_bsp());
+#else
         call_thread_start_func_2(th);
+#endif
     }
     thread_sched_lock(sched, NULL);
 

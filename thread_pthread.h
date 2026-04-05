@@ -113,6 +113,10 @@ struct rb_native_thread {
     int dedicated;
 
     size_t machine_stack_maxsize;
+#ifdef __ia64
+    size_t register_stack_maxsize;
+    VALUE *register_stack_start;
+#endif
 };
 
 #undef except
